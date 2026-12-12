@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,8 @@ class AppBlockerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var blockerOverlay: View? = null
     private var isRunning = false
+    private var lastEventTime = 0L
+    private var trackedTopPackage: String? = null
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -47,7 +50,7 @@ class AppBlockerService : Service() {
             if (!isRunning) return
             val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
             if (prefs.getBoolean("is_focus_active", false)) {
-                val topApp = getTopPackageName()
+                val topApp = getCurrentForegroundApp()
                 if (topApp != null && blockedPackages.contains(topApp)) {
                     showFullScreenBlockOverlay()
                 } else if (topApp != null && topApp != packageName) {
@@ -56,7 +59,7 @@ class AppBlockerService : Service() {
             } else {
                 removeBlockOverlay()
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 300)
         }
     }
 
@@ -76,18 +79,45 @@ class AppBlockerService : Service() {
         startForeground(101, notification)
         if (!isRunning) {
             isRunning = true
+            lastEventTime = System.currentTimeMillis() - 5_000
             handler.post(checkRunnable)
         }
         return START_STICKY
     }
 
-    private fun getTopPackageName(): String? {
+    private fun getCurrentForegroundApp(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, now - 10_000, now)
-        if (stats.isNullOrEmpty()) return null
-        val recent = stats.filter { it.lastTimeUsed > now - 3_000 }.maxByOrNull { it.lastTimeUsed }
-        return recent?.packageName
+        val queryStart = if (lastEventTime > 0L) lastEventTime - 1_000 else now - 10_000
+
+        val events = usm.queryEvents(queryStart, now)
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            @Suppress("DEPRECATION")
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            ) {
+                if (event.timeStamp >= lastEventTime) {
+                    lastEventTime = event.timeStamp
+                    trackedTopPackage = event.packageName
+                }
+            }
+        }
+
+        if (trackedTopPackage != null) {
+            return trackedTopPackage
+        }
+
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 60_000, now)
+        if (!stats.isNullOrEmpty()) {
+            val recent = stats.maxByOrNull { it.lastTimeUsed }
+            if (recent != null && recent.lastTimeUsed > now - 15_000) {
+                trackedTopPackage = recent.packageName
+                return trackedTopPackage
+            }
+        }
+        return null
     }
 
     private fun showFullScreenBlockOverlay() {
@@ -102,7 +132,7 @@ class AppBlockerService : Service() {
                 val container = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setBackgroundColor(Color.parseColor("#F50F172A"))
+                    setBackgroundColor(Color.parseColor("#F70F172A"))
                     setPadding(64, 64, 64, 64)
                 }
 
@@ -133,6 +163,7 @@ class AppBlockerService : Service() {
                         cornerRadius = 28f
                     }
                     setOnClickListener {
+                        trackedTopPackage = null
                         removeBlockOverlay()
                         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                             addCategory(Intent.CATEGORY_HOME)
