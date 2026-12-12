@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -30,7 +29,6 @@ class AppBlockerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var blockerOverlay: View? = null
     private var isRunning = false
-    private var lastForegroundPkg: String? = null
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -49,7 +47,7 @@ class AppBlockerService : Service() {
             if (!isRunning) return
             val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
             if (prefs.getBoolean("is_focus_active", false)) {
-                val topApp = detectCurrentApp()
+                val topApp = getTopPackageName()
                 if (topApp != null && blockedPackages.contains(topApp)) {
                     showFullScreenBlockOverlay()
                 } else if (topApp != null && topApp != packageName) {
@@ -58,7 +56,7 @@ class AppBlockerService : Service() {
             } else {
                 removeBlockOverlay()
             }
-            handler.postDelayed(this, 300)
+            handler.postDelayed(this, 400)
         }
     }
 
@@ -83,21 +81,13 @@ class AppBlockerService : Service() {
         return START_STICKY
     }
 
-    private fun detectCurrentApp(): String? {
+    private fun getTopPackageName(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 5_000, now)
-        while (events.hasNextEvent()) {
-            val event = UsageEvents.Event()
-            events.getNextEvent(event)
-            @Suppress("DEPRECATION")
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-            ) {
-                lastForegroundPkg = event.packageName
-            }
-        }
-        return lastForegroundPkg
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, now - 10_000, now)
+        if (stats.isNullOrEmpty()) return null
+        val recent = stats.filter { it.lastTimeUsed > now - 3_000 }.maxByOrNull { it.lastTimeUsed }
+        return recent?.packageName
     }
 
     private fun showFullScreenBlockOverlay() {
@@ -112,7 +102,7 @@ class AppBlockerService : Service() {
                 val container = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setBackgroundColor(Color.parseColor("#F20F172A"))
+                    setBackgroundColor(Color.parseColor("#F50F172A"))
                     setPadding(64, 64, 64, 64)
                 }
 
