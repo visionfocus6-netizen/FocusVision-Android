@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">FocusVision Blocker</string>
+    <string name="accessibility_service_description">Blocks distracting apps like Instagram, Facebook, and YouTube Shorts while your FocusVision study timer is active.</string>
+</resources>
