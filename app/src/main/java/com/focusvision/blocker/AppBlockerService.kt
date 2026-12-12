@@ -28,7 +28,6 @@ class AppBlockerService : Service() {
     private var lastShownTime = 0L
     private var bannerView: TextView? = null
     private var isRunning = false
-    private var currentForegroundApp: String? = null
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -52,7 +51,7 @@ class AppBlockerService : Service() {
                     blockDistractingApp()
                 }
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 350)
         }
     }
 
@@ -80,9 +79,10 @@ class AppBlockerService : Service() {
     private fun getForegroundPackageName(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 10_000
+        val beginTime = endTime - 60_000
         val events = usm.queryEvents(beginTime, endTime)
         val event = UsageEvents.Event()
+        var latestApp: String? = null
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -90,22 +90,20 @@ class AppBlockerService : Service() {
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             ) {
-                currentForegroundApp = event.packageName
+                latestApp = event.packageName
             }
         }
-        return currentForegroundApp
+        return latestApp
     }
 
     private fun blockDistractingApp() {
-        currentForegroundApp = null
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val backToFocusIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
-        startActivity(homeIntent)
+        startActivity(backToFocusIntent)
 
         val now = System.currentTimeMillis()
-        if (now - lastShownTime > 2500) {
+        if (now - lastShownTime > 2000) {
             lastShownTime = now
             showGoalBanner()
         }
