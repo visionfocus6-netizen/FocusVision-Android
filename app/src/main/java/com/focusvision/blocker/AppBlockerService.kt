@@ -38,12 +38,12 @@ class AppBlockerService : AccessibilityService() {
             }, 150)
 
             val now = System.currentTimeMillis()
-            if (now - lastToastTime > 2500) {
+            if (now - lastToastTime > 2000) {
                 lastToastTime = now
                 Toast.makeText(
                     applicationContext,
-                    "FocusVision: Stay focused on your study session!",
-                    Toast.LENGTH_SHORT
+                    "Remember your goals",
+                    Toast.LENGTH_LONG
                 ).show()
             }
         }
