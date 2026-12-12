@@ -1,10 +1,14 @@
 package com.focusvision.blocker
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -14,7 +18,9 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -67,11 +73,16 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
         val initialActive = prefs.getBoolean("is_focus_active", false)
         updateButtonState(initialActive)
-        if (initialActive && wakeLock?.isHeld == false) {
-            wakeLock?.acquire()
+        if (initialActive) {
+            startBlockerService()
         }
 
         btnToggleBlock.setOnClickListener {
+            if (!hasUsageStatsPermission() || !hasOverlayPermission()) {
+                showDisclosureDialog()
+                return@setOnClickListener
+            }
+
             val current = prefs.getBoolean("is_focus_active", false)
             val newState = !current
             prefs.edit().putBoolean("is_focus_active", newState).apply()
@@ -79,16 +90,16 @@ class MainActivity : AppCompatActivity() {
             CookieManager.getInstance().flush()
 
             if (newState) {
-                if (wakeLock?.isHeld == false) wakeLock?.acquire()
+                startBlockerService()
                 Toast.makeText(this, "App Blocker ON", Toast.LENGTH_SHORT).show()
             } else {
-                if (wakeLock?.isHeld == true) wakeLock?.release()
+                stopBlockerService()
                 Toast.makeText(this, "App Blocker OFF", Toast.LENGTH_SHORT).show()
             }
         }
 
         btnPermission.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            showDisclosureDialog()
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -100,6 +111,65 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun showDisclosureDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Permissions Required")
+            .setMessage(
+                "FocusVision checks which app is currently open (Usage Access) and shows a reminder banner over distracting apps (Display Over Other Apps) during your study session. No personal data is collected or shared."
+            )
+            .setPositiveButton("Grant Permissions") { _, _ ->
+                if (!hasUsageStatsPermission()) {
+                    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                } else if (!hasOverlayPermission()) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun hasUsageStatsPermission(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun hasOverlayPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(this)
+        } else {
+            true
+        }
+    }
+
+    private fun startBlockerService() {
+        if (wakeLock?.isHeld == false) wakeLock?.acquire()
+        val intent = Intent(this, AppBlockerService::class.java)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun stopBlockerService() {
+        if (wakeLock?.isHeld == true) wakeLock?.release()
+        stopService(Intent(this, AppBlockerService::class.java))
     }
 
     override fun onResume() {
@@ -116,9 +186,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         CookieManager.getInstance().flush()
-        if (wakeLock?.isHeld == true) {
-            wakeLock?.release()
-        }
+        if (wakeLock?.isHeld == true) wakeLock?.release()
         super.onDestroy()
     }
 
