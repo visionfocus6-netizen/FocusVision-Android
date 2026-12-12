@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -19,8 +20,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var btnToggleBlock: Button
     private lateinit var btnPermission: Button
+    private var wakeLock: PowerManager.WakeLock? = null
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "WakelockTimeout")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -29,10 +31,14 @@ class MainActivity : AppCompatActivity() {
         btnToggleBlock = findViewById(R.id.btnToggleBlock)
         btnPermission = findViewById(R.id.btnPermission)
 
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FocusVision::TimerWakeLock")
+
         val settings: WebSettings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         settings.allowFileAccess = true
@@ -42,15 +48,25 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("https://focusvision.ai.studio/")
 
         val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
-        updateButtonState(prefs.getBoolean("is_focus_active", false))
+        val initialActive = prefs.getBoolean("is_focus_active", false)
+        updateButtonState(initialActive)
+        if (initialActive && wakeLock?.isHeld == false) {
+            wakeLock?.acquire()
+        }
 
         btnToggleBlock.setOnClickListener {
             val current = prefs.getBoolean("is_focus_active", false)
             val newState = !current
             prefs.edit().putBoolean("is_focus_active", newState).apply()
             updateButtonState(newState)
-            val msg = if (newState) "App Blocker ON: Distracting apps blocked!" else "App Blocker OFF"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+            if (newState) {
+                if (wakeLock?.isHeld == false) wakeLock?.acquire()
+                Toast.makeText(this, "App Blocker ON: Timer will keep running!", Toast.LENGTH_SHORT).show()
+            } else {
+                if (wakeLock?.isHeld == true) wakeLock?.release()
+                Toast.makeText(this, "App Blocker OFF", Toast.LENGTH_SHORT).show()
+            }
         }
 
         btnPermission.setOnClickListener {
@@ -62,10 +78,29 @@ class MainActivity : AppCompatActivity() {
                 if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
-                    finish()
+                    moveTaskToBack(true)
                 }
             }
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        webView.resumeTimers()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // टायमर बॅकग्राउंडमध्ये सुरू राहण्यासाठी onPause() आणि pauseTimers() टाळले आहेत
+        webView.resumeTimers()
+    }
+
+    override fun onDestroy() {
+        if (wakeLock?.isHeld == true) {
+            wakeLock?.release()
+        }
+        super.onDestroy()
     }
 
     private fun updateButtonState(isActive: Boolean) {
