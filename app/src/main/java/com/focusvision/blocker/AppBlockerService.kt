@@ -1,0 +1,35 @@
+package com.focusvision.blocker
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
+
+class AppBlockerService : AccessibilityService() {
+
+    private val blockedPackages = setOf(
+        "com.instagram.android",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.snapchat.android",
+        "com.twitter.android",
+        "com.zhiliaoapp.musically"
+    )
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val packageName = event?.packageName?.toString() ?: return
+        val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+        val isFocusActive = prefs.getBoolean("is_focus_active", false)
+
+        if (isFocusActive && blockedPackages.contains(packageName)) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            Toast.makeText(
+                this,
+                "FocusVision: Stay focused on your study session!",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    override fun onInterrupt() {}
+}
