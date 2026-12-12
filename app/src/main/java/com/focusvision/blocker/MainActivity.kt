@@ -1,72 +1,80 @@
 package com.focusvision.blocker
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.CountDownTimer
 import android.provider.Settings
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private var timer: CountDownTimer? = null
-    private var isRunning = false
-    private val defaultTimeMillis = 25 * 60 * 1000L
+    private lateinit var webView: WebView
+    private lateinit var btnToggleBlock: Button
+    private lateinit var btnPermission: Button
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val tvTimer = findViewById<TextView>(R.id.tvTimer)
-        val btnToggle = findViewById<Button>(R.id.btnToggleTimer)
-        val btnPermission = findViewById<Button>(R.id.btnPermission)
+        webView = findViewById(R.id.webView)
+        btnToggleBlock = findViewById(R.id.btnToggleBlock)
+        btnPermission = findViewById(R.id.btnPermission)
+
+        val settings: WebSettings = webView.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        settings.allowFileAccess = true
+
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl("https://focusvision.ai.studio/")
+
         val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+        updateButtonState(prefs.getBoolean("is_focus_active", false))
+
+        btnToggleBlock.setOnClickListener {
+            val current = prefs.getBoolean("is_focus_active", false)
+            val newState = !current
+            prefs.edit().putBoolean("is_focus_active", newState).apply()
+            updateButtonState(newState)
+            val msg = if (newState) "App Blocker ON: Distracting apps blocked!" else "App Blocker OFF"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
 
         btnPermission.setOnClickListener {
-            Toast.makeText(
-                this,
-                "Find 'FocusVision Blocker' in Installed Services and turn it ON",
-                Toast.LENGTH_LONG
-            ).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        btnToggle.setOnClickListener {
-            if (!isRunning) {
-                isRunning = true
-                prefs.edit().putBoolean("is_focus_active", true).apply()
-                btnToggle.text = "Stop Focus Session"
-
-                timer = object : CountDownTimer(defaultTimeMillis, 1000) {
-                    override fun onTick(millisUntilFinished: Long) {
-                        val minutes = (millisUntilFinished / 1000) / 60
-                        val seconds = (millisUntilFinished / 1000) % 60
-                        tvTimer.text = String.format(Locale.US, "%02d:%02d", minutes, seconds)
-                    }
-
-                    override fun onFinish() {
-                        isRunning = false
-                        prefs.edit().putBoolean("is_focus_active", false).apply()
-                        tvTimer.text = "25:00"
-                        btnToggle.text = "Start Focus Session"
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Study session complete!",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }.start()
-            } else {
-                timer?.cancel()
-                isRunning = false
-                prefs.edit().putBoolean("is_focus_active", false).apply()
-                tvTimer.text = "25:00"
-                btnToggle.text = "Start Focus Session"
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    finish()
+                }
             }
+        })
+    }
+
+    private fun updateButtonState(isActive: Boolean) {
+        if (isActive) {
+            btnToggleBlock.text = "Blocker Active (Tap to Stop)"
+            btnToggleBlock.backgroundTintList = android.content.res.ColorStateList.valueOf(0xFFEF4444.toInt())
+        } else {
+            btnToggleBlock.text = "Start App Blocker"
+            btnToggleBlock.backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF10B981.toInt())
         }
     }
 }
