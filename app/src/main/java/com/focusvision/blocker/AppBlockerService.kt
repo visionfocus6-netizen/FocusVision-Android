@@ -1,23 +1,32 @@
 package com.focusvision.blocker
 
-import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 
-class AppBlockerService : AccessibilityService() {
+class AppBlockerService : Service() {
 
-    private var lastShownTime = 0L
     private val handler = Handler(Looper.getMainLooper())
+    private var lastShownTime = 0L
     private var bannerView: TextView? = null
+    private var isRunning = false
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -31,32 +40,68 @@ class AppBlockerService : AccessibilityService() {
         "com.zhiliaoapp.musically"
     )
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val packageName = event?.packageName?.toString() ?: return
-        if (packageName == "com.focusvision.blocker" || packageName == "com.android.systemui") return
-
-        val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
-        val isFocusActive = prefs.getBoolean("is_focus_active", false)
-
-        if (isFocusActive && blockedPackages.contains(packageName)) {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            handler.postDelayed({
-                performGlobalAction(GLOBAL_ACTION_HOME)
-            }, 150)
-
-            val now = System.currentTimeMillis()
-            if (now - lastShownTime > 2500) {
-                lastShownTime = now
-                showGoalBanner()
+    private val checkRunnable = object : Runnable {
+        override fun run() {
+            if (!isRunning) return
+            val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("is_focus_active", false)) {
+                val topApp = getForegroundPackageName()
+                if (topApp != null && blockedPackages.contains(topApp)) {
+                    blockDistractingApp()
+                }
             }
+            handler.postDelayed(this, 600)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification: Notification = NotificationCompat.Builder(this, "FocusBlockerChannel")
+            .setContentTitle("FocusVision Active")
+            .setContentText("Distracting apps are blocked during your study session.")
+            .setSmallIcon(R.drawable.ic_launcher_focus)
+            .setOngoing(true)
+            .build()
+
+        startForeground(101, notification)
+        if (!isRunning) {
+            isRunning = true
+            handler.post(checkRunnable)
+        }
+        return START_STICKY
+    }
+
+    private fun getForegroundPackageName(): String? {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val time = System.currentTimeMillis()
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 5000, time)
+        if (stats.isNullOrEmpty()) return null
+        return stats.maxByOrNull { it.lastTimeUsed }?.packageName
+    }
+
+    private fun blockDistractingApp() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        startActivity(homeIntent)
+
+        val now = System.currentTimeMillis()
+        if (now - lastShownTime > 2500) {
+            lastShownTime = now
+            showGoalBanner()
         }
     }
 
     private fun showGoalBanner() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
         handler.post {
             try {
                 val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
                 bannerView?.let {
                     try { wm.removeView(it) } catch (_: Exception) {}
                 }
@@ -75,10 +120,17 @@ class AppBlockerService : AccessibilityService() {
                     elevation = 16f
                 }
 
+                val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WindowManager.LayoutParams.TYPE_PHONE
+                }
+
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    layoutType,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -100,5 +152,23 @@ class AppBlockerService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() {}
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "FocusBlockerChannel",
+                "FocusVision Study Blocker",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        handler.removeCallbacks(checkRunnable)
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
 }
