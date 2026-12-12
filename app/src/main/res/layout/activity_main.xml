@@ -2,67 +2,43 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1117"
-    android:gravity="center"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:background="#0F172A">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="FOCUSVISION"
-        android:textColor="#58A6FF"
-        android:textSize="26sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.12" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Study Mode • App Blocker"
-        android:textColor="#8B949E"
-        android:textSize="14sp" />
-
-    <TextView
-        android:id="@+id/tvTimer"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="44dp"
-        android:layout_marginBottom="44dp"
-        android:text="25:00"
-        android:textColor="#F0F6FC"
-        android:textSize="68sp"
-        android:textStyle="bold" />
-
-    <Button
-        android:id="@+id/btnToggleTimer"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:backgroundTint="#238636"
-        android:text="Start Focus Session"
-        android:textColor="#FFFFFF"
-        android:textSize="16sp"
-        android:textStyle="bold" />
-
-    <Button
-        android:id="@+id/btnPermission"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="16dp"
-        android:backgroundTint="#1F6FEB"
-        android:text="Enable App Blocker Permission"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp" />
-
-    <TextView
-        android:id="@+id/tvStatus"
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:gravity="center"
-        android:text="Blocks Instagram, Facebook, Snapchat &amp; X while timer runs"
-        android:textColor="#8B949E"
-        android:textSize="13sp" />
+        android:orientation="horizontal"
+        android:padding="8dp"
+        android:background="#1E293B"
+        android:gravity="center_vertical">
+
+        <Button
+            android:id="@+id/btnToggleBlock"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="Start App Blocker"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#10B981"
+            android:layout_marginEnd="6dp" />
+
+        <Button
+            android:id="@+id/btnPermission"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="Permission"
+            android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#3B82F6" />
+    </LinearLayout>
+
+    <WebView
+        android:id="@+id/webView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
 </LinearLayout>
