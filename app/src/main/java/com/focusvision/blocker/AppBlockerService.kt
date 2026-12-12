@@ -8,9 +8,12 @@ import android.widget.Toast
 class AppBlockerService : AccessibilityService() {
 
     private val blockedPackages = setOf(
+        "com.google.android.youtube",
         "com.instagram.android",
         "com.facebook.katana",
         "com.facebook.lite",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
         "com.snapchat.android",
         "com.twitter.android",
         "com.zhiliaoapp.musically"
