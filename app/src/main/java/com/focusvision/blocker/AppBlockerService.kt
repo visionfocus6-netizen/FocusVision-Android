@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -27,6 +28,7 @@ class AppBlockerService : Service() {
     private var lastShownTime = 0L
     private var bannerView: TextView? = null
     private var isRunning = false
+    private var currentForegroundApp: String? = null
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -50,7 +52,7 @@ class AppBlockerService : Service() {
                     blockDistractingApp()
                 }
             }
-            handler.postDelayed(this, 600)
+            handler.postDelayed(this, 400)
         }
     }
 
@@ -77,16 +79,28 @@ class AppBlockerService : Service() {
 
     private fun getForegroundPackageName(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val time = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 5000, time)
-        if (stats.isNullOrEmpty()) return null
-        return stats.maxByOrNull { it.lastTimeUsed }?.packageName
+        val endTime = System.currentTimeMillis()
+        val beginTime = endTime - 10_000
+        val events = usm.queryEvents(beginTime, endTime)
+        val event = UsageEvents.Event()
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            @Suppress("DEPRECATION")
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            ) {
+                currentForegroundApp = event.packageName
+            }
+        }
+        return currentForegroundApp
     }
 
     private fun blockDistractingApp() {
+        currentForegroundApp = null
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         startActivity(homeIntent)
 
