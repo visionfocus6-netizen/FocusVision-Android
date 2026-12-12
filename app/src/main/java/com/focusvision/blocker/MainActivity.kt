@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -34,6 +35,10 @@ class MainActivity : AppCompatActivity() {
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FocusVision::TimerWakeLock")
 
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
+
         val settings: WebSettings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -43,7 +48,19 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.allowFileAccess = true
 
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                CookieManager.getInstance().flush()
+                view?.evaluateJavascript(
+                    """
+                    Object.defineProperty(document, 'hidden', { get: function() { return false; } });
+                    Object.defineProperty(document, 'visibilityState', { get: function() { return 'visible'; } });
+                    """.trimIndent(),
+                    null
+                )
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.loadUrl("https://focusvision.ai.studio/")
 
@@ -59,10 +76,11 @@ class MainActivity : AppCompatActivity() {
             val newState = !current
             prefs.edit().putBoolean("is_focus_active", newState).apply()
             updateButtonState(newState)
+            CookieManager.getInstance().flush()
 
             if (newState) {
                 if (wakeLock?.isHeld == false) wakeLock?.acquire()
-                Toast.makeText(this, "App Blocker ON: Timer will keep running!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "App Blocker ON", Toast.LENGTH_SHORT).show()
             } else {
                 if (wakeLock?.isHeld == true) wakeLock?.release()
                 Toast.makeText(this, "App Blocker OFF", Toast.LENGTH_SHORT).show()
@@ -92,11 +110,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        // टायमर बॅकग्राउंडमध्ये सुरू राहण्यासाठी onPause() आणि pauseTimers() टाळले आहेत
+        CookieManager.getInstance().flush()
         webView.resumeTimers()
     }
 
     override fun onDestroy() {
+        CookieManager.getInstance().flush()
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
