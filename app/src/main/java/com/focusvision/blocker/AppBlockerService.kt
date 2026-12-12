@@ -18,16 +18,19 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 
 class AppBlockerService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var lastShownTime = 0L
-    private var bannerView: TextView? = null
+    private var blockerOverlay: View? = null
     private var isRunning = false
+    private var lastForegroundPkg: String? = null
 
     private val blockedPackages = setOf(
         "com.google.android.youtube",
@@ -46,12 +49,16 @@ class AppBlockerService : Service() {
             if (!isRunning) return
             val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
             if (prefs.getBoolean("is_focus_active", false)) {
-                val topApp = getForegroundPackageName()
+                val topApp = detectCurrentApp()
                 if (topApp != null && blockedPackages.contains(topApp)) {
-                    blockDistractingApp()
+                    showFullScreenBlockOverlay()
+                } else if (topApp != null && topApp != packageName) {
+                    removeBlockOverlay()
                 }
+            } else {
+                removeBlockOverlay()
             }
-            handler.postDelayed(this, 350)
+            handler.postDelayed(this, 300)
         }
     }
 
@@ -76,61 +83,78 @@ class AppBlockerService : Service() {
         return START_STICKY
     }
 
-    private fun getForegroundPackageName(): String? {
+    private fun detectCurrentApp(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 60_000
-        val events = usm.queryEvents(beginTime, endTime)
-        val event = UsageEvents.Event()
-        var latestApp: String? = null
-
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - 5_000, now)
         while (events.hasNextEvent()) {
+            val event = UsageEvents.Event()
             events.getNextEvent(event)
             @Suppress("DEPRECATION")
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             ) {
-                latestApp = event.packageName
+                lastForegroundPkg = event.packageName
             }
         }
-        return latestApp
+        return lastForegroundPkg
     }
 
-    private fun blockDistractingApp() {
-        val backToFocusIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        }
-        startActivity(backToFocusIntent)
-
-        val now = System.currentTimeMillis()
-        if (now - lastShownTime > 2000) {
-            lastShownTime = now
-            showGoalBanner()
-        }
-    }
-
-    private fun showGoalBanner() {
+    private fun showFullScreenBlockOverlay() {
+        if (blockerOverlay != null) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
+
         handler.post {
+            if (blockerOverlay != null) return@post
             try {
                 val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                bannerView?.let {
-                    try { wm.removeView(it) } catch (_: Exception) {}
+
+                val container = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setBackgroundColor(Color.parseColor("#F20F172A"))
+                    setPadding(64, 64, 64, 64)
                 }
 
-                val tv = TextView(this).apply {
+                val titleTv = TextView(this).apply {
                     text = "🎯 Remember your goals"
                     setTextColor(Color.WHITE)
-                    textSize = 18f
+                    textSize = 26f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    setPadding(56, 36, 56, 36)
+                }
+
+                val subTv = TextView(this).apply {
+                    text = "This app is blocked during your FocusVision study session."
+                    setTextColor(Color.parseColor("#CBD5E1"))
+                    textSize = 16f
+                    gravity = Gravity.CENTER
+                    setPadding(0, 24, 0, 48)
+                }
+
+                val backBtn = Button(this).apply {
+                    text = "Back to Study"
+                    setTextColor(Color.WHITE)
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(64, 28, 64, 28)
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#DC2626"))
-                        cornerRadius = 32f
+                        cornerRadius = 28f
                     }
-                    elevation = 16f
+                    setOnClickListener {
+                        removeBlockOverlay()
+                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        startActivity(homeIntent)
+                    }
                 }
+
+                container.addView(titleTv)
+                container.addView(subTv)
+                container.addView(backBtn)
 
                 val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -140,26 +164,28 @@ class AppBlockerService : Service() {
                 }
 
                 val params = WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
                     layoutType,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
                 ).apply {
                     gravity = Gravity.CENTER
                 }
 
-                wm.addView(tv, params)
-                bannerView = tv
+                wm.addView(container, params)
+                blockerOverlay = container
+            } catch (_: Exception) {}
+        }
+    }
 
-                handler.postDelayed({
-                    try {
-                        wm.removeView(tv)
-                        if (bannerView == tv) bannerView = null
-                    } catch (_: Exception) {}
-                }, 3000)
+    private fun removeBlockOverlay() {
+        val view = blockerOverlay ?: return
+        blockerOverlay = null
+        handler.post {
+            try {
+                val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                wm.removeView(view)
             } catch (_: Exception) {}
         }
     }
@@ -179,6 +205,7 @@ class AppBlockerService : Service() {
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacks(checkRunnable)
+        removeBlockOverlay()
         super.onDestroy()
     }
 
