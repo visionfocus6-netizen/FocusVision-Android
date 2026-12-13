@@ -1,4 +1,4 @@
-name: Build Signed Release AAB
+name: Build Signed Release AAB & APK
 
 on:
   workflow_dispatch:
@@ -34,18 +34,21 @@ jobs:
             -keypass "$KEY_PASSWORD" \
             -dname "CN=FocusVision, OU=Education, O=FocusVision, L=Kolhapur, S=Maharashtra, C=IN"
 
-      - name: Build Signed Release AAB
+      - name: Build Signed Release AAB & APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle bundleRelease
+        run: |
+          gradle bundleRelease
+          gradle assembleRelease
 
-      - name: Upload Release AAB & Keystore Backup
+      - name: Upload Release AAB, APK & Keystore Backup
         uses: actions/upload-artifact@v4
         with:
           name: FocusVision-PlayStore-Release
           path: |
             app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/release/app-release.apk
             app/release-keystore.jks
             
