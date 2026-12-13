@@ -270,5 +270,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (hasAllPermissions()) {
-            permBtn.text =
-            
+            permBtn.text = "✓ Ready"
+            permBtn.setTextColor(Color.parseColor("#93C5FD"))
+            permBtn.background = makePillBackground("#1E293B", "#334155")
+        } else {
+            permBtn.text = "⚙️ Permissions"
+            permBtn.setTextColor(Color.parseColor("#DBEAFE"))
+            permBtn.background = makePillBackground("#1E3A8A", "#3B82F6")
+        }
+    }
+
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+}
