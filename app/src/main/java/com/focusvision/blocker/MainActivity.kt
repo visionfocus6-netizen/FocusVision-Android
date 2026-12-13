@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var toggleBtn: Button
+    private lateinit var permBtn: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,31 +49,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F172A"))
+            setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(24, 16, 24, 16)
-            setBackgroundColor(Color.parseColor("#1E293B"))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
         toggleBtn = Button(this).apply {
-            textSize = 14f
+            textSize = 12f
+            isAllCaps = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(14), 0, dp(14), 0)
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                marginEnd = dp(8)
+            }
             setOnClickListener { handleToggleClick() }
         }
 
-        val permBtn = Button(this).apply {
-            text = "PERMISSION"
+        permBtn = Button(this).apply {
             textSize = 12f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#2563EB"))
-            setPadding(24, 0, 24, 0)
+            isAllCaps = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(14), 0, dp(14), 0)
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(36)
+            )
             setOnClickListener { showPermissionGuide() }
         }
 
@@ -104,8 +122,17 @@ class MainActivity : AppCompatActivity() {
         root.addView(topBar)
         root.addView(webView)
         setContentView(root)
-
         updateButtonUI()
+    }
+
+    private fun makePillBackground(fillHex: String, strokeHex: String): GradientDrawable {
+        val density = resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setColor(Color.parseColor(fillHex))
+            setStroke((1f * density).toInt(), Color.parseColor(strokeHex))
+        }
     }
 
     override fun onResume() {
@@ -150,7 +177,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasAllPermissions(): Boolean {
         return hasUsageStatsPermission() &&
-                (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
     }
 
     private fun hasUsageStatsPermission(): Boolean {
@@ -204,12 +231,25 @@ class MainActivity : AppCompatActivity() {
     private fun updateButtonUI() {
         val active = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
             .getBoolean("is_focus_active", false)
+
         if (active) {
-            toggleBtn.text = "BLOCKER ACTIVE (TAP TO STOP)"
-            toggleBtn.setBackgroundColor(Color.parseColor("#DC2626"))
+            toggleBtn.text = "● Blocker Active  •  Tap to Stop"
+            toggleBtn.setTextColor(Color.parseColor("#FECACA"))
+            toggleBtn.background = makePillBackground("#7F1D1D", "#EF4444")
         } else {
-            toggleBtn.text = "START APP BLOCKER"
-            toggleBtn.setBackgroundColor(Color.parseColor("#16A34A"))
+            toggleBtn.text = "🛡️ Start App Blocker"
+            toggleBtn.setTextColor(Color.parseColor("#A7F3D0"))
+            toggleBtn.background = makePillBackground("#064E3B", "#10B981")
+        }
+
+        if (hasAllPermissions()) {
+            permBtn.text = "✓ Ready"
+            permBtn.setTextColor(Color.parseColor("#93C5FD"))
+            permBtn.background = makePillBackground("#1E293B", "#334155")
+        } else {
+            permBtn.text = "⚙️ Permissions"
+            permBtn.setTextColor(Color.parseColor("#DBEAFE"))
+            permBtn.background = makePillBackground("#1E3A8A", "#3B82F6")
         }
     }
 
