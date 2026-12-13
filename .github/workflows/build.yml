@@ -1,8 +1,6 @@
-name: Build FocusVision APK
+name: Build Signed Release AAB
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -17,17 +15,34 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.4'
+      - name: Generate Release Keystore
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          keytool -genkeypair -v \
+            -keystore app/release-keystore.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias "$KEY_ALIAS" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -dname "CN=FocusVision, OU=Education, O=FocusVision, L=Kolhapur, S=Maharashtra, C=IN"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Build Signed Release AAB
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease
 
-      - name: Upload APK
+      - name: Upload Release AAB & Keystore Backup
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVision-App-Blocker
-          path: app/build/outputs/apk/debug/*.apk
-          
+          name: FocusVision-PlayStore-Release
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/release-keystore.jks
+            
