@@ -1,6 +1,7 @@
 package com.focusvision.blocker
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.content.Context
@@ -12,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
@@ -177,7 +179,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasAllPermissions(): Boolean {
         return hasUsageStatsPermission() &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) &&
+            isIgnoringBatteryOptimizations()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
     }
 
     private fun hasUsageStatsPermission(): Boolean {
@@ -199,6 +208,7 @@ class MainActivity : AppCompatActivity() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
+    @SuppressLint("BatteryLife")
     private fun showPermissionGuide() {
         if (!hasUsageStatsPermission()) {
             AlertDialog.Builder(this)
@@ -223,6 +233,23 @@ class MainActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isIgnoringBatteryOptimizations()) {
+            AlertDialog.Builder(this)
+                .setTitle("3. Unrestricted Battery Required")
+                .setMessage("Set Battery usage to 'Unrestricted' (Allow background activity) so Android does not stop the blocker during study sessions.")
+                .setPositiveButton("Allow Unrestricted") { _, _ ->
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         } else {
             Toast.makeText(this, "All permissions granted!", Toast.LENGTH_SHORT).show()
         }
@@ -243,28 +270,5 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (hasAllPermissions()) {
-            permBtn.text = "✓ Ready"
-            permBtn.setTextColor(Color.parseColor("#93C5FD"))
-            permBtn.background = makePillBackground("#1E293B", "#334155")
-        } else {
-            permBtn.text = "⚙️ Permissions"
-            permBtn.setTextColor(Color.parseColor("#DBEAFE"))
-            permBtn.background = makePillBackground("#1E3A8A", "#3B82F6")
-        }
-    }
-
-    override fun onPause() {
-        CookieManager.getInstance().flush()
-        super.onPause()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
-    }
-}
+            permBtn.text =
+            
