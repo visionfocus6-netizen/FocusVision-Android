@@ -20,19 +20,11 @@ jobs:
         with:
           gradle-version: '8.4'
 
-      - name: Generate Release Keystore
+      - name: Decode Permanent Release Keystore
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore app/release-keystore.jks \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias "$KEY_ALIAS" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "CN=FocusVision, OU=Education, O=FocusVision, L=Kolhapur, S=Maharashtra, C=IN"
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
 
       - name: Build Signed Release AAB & APK
         env:
@@ -43,12 +35,11 @@ jobs:
           gradle bundleRelease
           gradle assembleRelease
 
-      - name: Upload Release AAB, APK & Keystore Backup
+      - name: Upload Release AAB, APK
         uses: actions/upload-artifact@v4
         with:
           name: FocusVision-PlayStore-Release
           path: |
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
-            app/release-keystore.jks
             
