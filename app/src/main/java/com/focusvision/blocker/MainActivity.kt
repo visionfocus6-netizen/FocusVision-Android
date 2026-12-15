@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -28,6 +29,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,29 +62,36 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
+        // Android Status Bar आणि Navigation Bar च्या खाली जागा सोडण्यासाठी WindowInsets
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
         toggleBtn = Button(this).apply {
-            textSize = 12f
+            textSize = 13f
             isAllCaps = false
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.WHITE)
             setPadding(dp(14), 0, dp(14), 0)
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                 marginEnd = dp(8)
             }
             setOnClickListener { handleToggleClick() }
         }
 
         permBtn = Button(this).apply {
-            textSize = 12f
+            textSize = 13f
             isAllCaps = false
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(14), 0, dp(14), 0)
@@ -89,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = 0
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(36)
+                dp(40)
             )
             setOnClickListener { showPermissionGuide() }
         }
@@ -110,6 +120,7 @@ class MainActivity : AppCompatActivity() {
                 cacheMode = WebSettings.LOAD_NO_CACHE
                 mediaPlaybackRequiresUserGesture = false
             }
+            addJavascriptInterface(AndroidBridge(), "AndroidBlocker")
             clearCache(true)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -128,11 +139,23 @@ class MainActivity : AppCompatActivity() {
         updateButtonUI()
     }
 
+    inner class AndroidBridge {
+        @JavascriptInterface
+        fun openPermissions() {
+            runOnUiThread { showPermissionGuide() }
+        }
+
+        @JavascriptInterface
+        fun toggleBlocker() {
+            runOnUiThread { handleToggleClick() }
+        }
+    }
+
     private fun makePillBackground(fillHex: String, strokeHex: String): GradientDrawable {
         val density = resources.displayMetrics.density
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
+            cornerRadius = 20f * density
             setColor(Color.parseColor(fillHex))
             setStroke((1f * density).toInt(), Color.parseColor(strokeHex))
         }
