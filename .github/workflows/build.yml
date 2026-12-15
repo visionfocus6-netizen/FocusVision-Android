@@ -20,19 +20,32 @@ jobs:
         with:
           gradle-version: '8.4'
 
-      - name: Generate Release Keystore
+      - name: Prepare Release Keystore & PEM
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+          else
+            keytool -genkeypair -v \
+              -keystore app/release-keystore.jks \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias "$KEY_ALIAS" \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -dname "CN=FocusVision, OU=Dev, O=FocusVision, L=India, S=MH, C=IN"
+            echo "=== COPY THIS KEYSTORE_BASE64 ==="
+            base64 -w 0 app/release-keystore.jks
+            echo ""
+          fi
+          keytool -export -rfc \
             -keystore app/release-keystore.jks \
-            -keyalg RSA -keysize 2048 -validity 10000 \
             -alias "$KEY_ALIAS" \
             -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "CN=FocusVision, OU=Dev, O=FocusVision, L=India, S=MH, C=IN"
+            -file upload_certificate.pem
 
       - name: Build Signed Release AAB & APK
         env:
@@ -43,11 +56,12 @@ jobs:
           gradle bundleRelease
           gradle assembleRelease
 
-      - name: Upload Release AAB, APK
+      - name: Upload Release AAB, APK & PEM
         uses: actions/upload-artifact@v4
         with:
           name: FocusVision-PlayStore-Release
           path: |
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
+            upload_certificate.pem
             
