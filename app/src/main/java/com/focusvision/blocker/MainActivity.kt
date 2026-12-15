@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -62,7 +63,6 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
-        // Android Status Bar आणि Navigation Bar च्या खाली जागा सोडण्यासाठी WindowInsets
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(Color.parseColor("#0B1120"))
+            visibility = View.GONE
         }
 
         toggleBtn = Button(this).apply {
