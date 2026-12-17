@@ -132,7 +132,7 @@ class MainActivity : AppCompatActivity() {
                     notifyWebState()
                 }
             }
-            loadUrl("https://focusvision.ai.studio/")
+            loadUrl("https://focusvision.ai.studio/?v=${System.currentTimeMillis()}")
         }
 
         root.addView(topBar)
