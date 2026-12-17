@@ -129,6 +129,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     CookieManager.getInstance().flush()
+                    notifyWebState()
                 }
             }
             loadUrl("https://focusvision.ai.studio/")
@@ -150,6 +151,12 @@ class MainActivity : AppCompatActivity() {
         fun toggleBlocker() {
             runOnUiThread { handleToggleClick() }
         }
+
+        @JavascriptInterface
+        fun isBlockerActive(): Boolean {
+            return getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+                .getBoolean("is_focus_active", false)
+        }
     }
 
     private fun makePillBackground(fillHex: String, strokeHex: String): GradientDrawable {
@@ -165,6 +172,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateButtonUI()
+        notifyWebState()
         val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
         if (prefs.getBoolean("is_focus_active", false) && hasAllPermissions()) {
             startBlockerServiceSafely()
@@ -176,21 +184,36 @@ class MainActivity : AppCompatActivity() {
         val currentlyActive = prefs.getBoolean("is_focus_active", false)
 
         if (currentlyActive) {
-            prefs.edit().putBoolean("is_focus_active", false).apply()
+            prefs.edit().putBoolean("is_focus_active", false).commit()
             stopService(Intent(this, AppBlockerService::class.java))
             updateButtonUI()
+            notifyWebState()
             Toast.makeText(this, "App Blocker OFF", Toast.LENGTH_SHORT).show()
             return
         }
 
         if (!hasAllPermissions()) {
             showPermissionGuide()
+            notifyWebState()
             return
         }
 
-        prefs.edit().putBoolean("is_focus_active", true).apply()
+        prefs.edit().putBoolean("is_focus_active", true).commit()
         startBlockerServiceSafely()
         updateButtonUI()
+        notifyWebState()
+    }
+
+    private fun notifyWebState() {
+        val active = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+            .getBoolean("is_focus_active", false)
+        val perms = hasAllPermissions()
+        webView.post {
+            webView.evaluateJavascript(
+                "if(window.onFocusVisionNativeResume){ window.onFocusVisionNativeResume($active, $perms); }",
+                null
+            )
+        }
     }
 
     private fun startBlockerServiceSafely() {
