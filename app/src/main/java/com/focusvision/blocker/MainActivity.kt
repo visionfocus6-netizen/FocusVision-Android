@@ -157,6 +157,11 @@ class MainActivity : AppCompatActivity() {
             return getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
                 .getBoolean("is_focus_active", false)
         }
+
+        @JavascriptInterface
+        fun hasAllPermissions(): Boolean {
+            return this@MainActivity.hasAllPermissions()
+        }
     }
 
     private fun makePillBackground(fillHex: String, strokeHex: String): GradientDrawable {
