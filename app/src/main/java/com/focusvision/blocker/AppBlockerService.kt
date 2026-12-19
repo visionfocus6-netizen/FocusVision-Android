@@ -12,6 +12,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,8 +34,9 @@ class AppBlockerService : Service() {
     private var blockerOverlay: View? = null
     private var isRunning = false
     private var currentForegroundPkg: String? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
-    private val blockedPackages = setOf(
+    private val defaultBlockedPackages = setOf(
         "com.google.android.youtube",
         "com.instagram.android",
         "com.facebook.katana",
@@ -44,13 +48,19 @@ class AppBlockerService : Service() {
         "com.zhiliaoapp.musically"
     )
 
+    private fun getBlockedPackages(): Set<String> {
+        val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+        return prefs.getStringSet("blocked_packages", defaultBlockedPackages) ?: defaultBlockedPackages
+    }
+
     private val checkRunnable = object : Runnable {
         override fun run() {
             if (!isRunning) return
             val prefs = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
             if (prefs.getBoolean("is_focus_active", false)) {
                 val topApp = getActivePackageName()
-                if (topApp != null && blockedPackages.contains(topApp)) {
+                if (topApp != null && getBlockedPackages().contains(topApp)) {
+                    pauseBackgroundMedia()
                     showFullScreenBlockOverlay()
                 } else if (topApp != null && topApp != packageName) {
                     removeBlockOverlay()
@@ -81,6 +91,43 @@ class AppBlockerService : Service() {
             handler.post(checkRunnable)
         }
         return START_STICKY
+    }
+
+    private fun pauseBackgroundMedia() {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (audioFocusRequest == null) {
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                    audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(attrs)
+                        .build()
+                }
+                audioFocusRequest?.let { audioManager.requestAudioFocus(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseAudioFocus() {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun getActivePackageName(): String? {
@@ -189,6 +236,7 @@ class AppBlockerService : Service() {
     private fun removeBlockOverlay() {
         val view = blockerOverlay ?: return
         blockerOverlay = null
+        releaseAudioFocus()
         handler.post {
             try {
                 val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
