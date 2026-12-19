@@ -32,6 +32,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -161,6 +163,59 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun hasAllPermissions(): Boolean {
             return this@MainActivity.hasAllPermissions()
+        }
+
+        @JavascriptInterface
+        fun getInstalledApps(): String {
+            val pm = packageManager
+            val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val apps = pm.queryIntentActivities(intent, 0)
+            val result = JSONArray()
+            val seen = mutableSetOf<String>()
+
+            for (resolveInfo in apps) {
+                val pkg = resolveInfo.activityInfo.packageName
+                if (pkg == packageName || !seen.add(pkg)) continue
+                val label = resolveInfo.loadLabel(pm).toString()
+                val obj = JSONObject().apply {
+                    put("name", label)
+                    put("packageName", pkg)
+                }
+                result.put(obj)
+            }
+            return result.toString()
+        }
+
+        @JavascriptInterface
+        fun saveBlockedApps(jsonList: String) {
+            try {
+                val array = JSONArray(jsonList)
+                val set = mutableSetOf<String>()
+                for (i in 0 until array.length()) {
+                    set.add(array.getString(i))
+                }
+                getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet("blocked_packages", set)
+                    .apply()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        @JavascriptInterface
+        fun getBlockedApps(): String {
+            val defaultSet = setOf(
+                "com.google.android.youtube",
+                "com.instagram.android",
+                "com.facebook.katana",
+                "com.snapchat.android"
+            )
+            val saved = getSharedPreferences("FocusVisionPrefs", Context.MODE_PRIVATE)
+                .getStringSet("blocked_packages", defaultSet) ?: defaultSet
+            return JSONArray(saved.toList()).toString()
         }
     }
 
